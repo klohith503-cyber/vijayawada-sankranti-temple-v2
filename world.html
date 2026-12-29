@@ -1,0 +1,1569 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vijayawada Virtual World</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;font-family:Arial;background:#17212b}
+canvas{position:fixed;inset:0;z-index:0}
+#info,#start,#controls,#status{position:fixed;z-index:10}
+#info{top:12px;left:12px;color:white;background:#000b;padding:12px;border-radius:10px}
+#start{top:50%;left:50%;transform:translate(-50%,-50%);
+padding:18px 30px;background:#c46b18;color:white;
+border:2px solid #ffe0a0;border-radius:30px;font-size:17px;
+font-weight:bold;cursor:pointer;z-index:30}
+#status{top:85px;left:12px;color:white;background:#000b;padding:8px;border-radius:8px}
+#controls{bottom:20px;left:20px;display:grid;
+grid-template-columns:55px 55px 55px;gap:5px}
+#controls button{height:50px;background:#222d;color:white;
+border:1px solid white;border-radius:10px;font-size:22px;
+touch-action:none}
+
+#destination-panel {
+ position:fixed;
+ top:15px;
+ right:15px;
+ z-index:100;
+ width:270px;
+ padding:16px;
+ color:white;
+ background:rgba(20,25,30,.94);
+ border:1px solid #d8a34a;
+ border-radius:14px;
+ font-family:Arial,sans-serif;
+ box-shadow:0 5px 25px #0008;
+}
+#destination-panel h3 {
+ margin:0 0 10px;
+ color:#ffcf70;
+ font-size:19px;
+}
+#destination-panel p {
+ font-size:12px;
+ color:#ddd;
+}
+#destination-select {
+ width:100%;
+ padding:12px;
+ margin:8px 0;
+ border-radius:7px;
+ font-size:14px;
+}
+#go-destination {
+ width:100%;
+ padding:13px;
+ border:0;
+ border-radius:8px;
+ background:#d88925;
+ color:white;
+ font-weight:bold;
+ font-size:15px;
+ cursor:pointer;
+}
+#destination-message {
+ font-size:12px;
+ margin-top:10px;
+ color:#ffe0a0;
+}
+@media(max-width:600px) {
+ #destination-panel {
+  width:190px;
+  top:8px;
+  right:8px;
+  padding:10px;
+ }
+}
+
+</style>
+</head>
+<body>
+
+<div id="info">
+<b>విజయవాడ వర్చువల్ ప్రపంచం</b><br>
+VIJAYAWADA VIRTUAL WORLD<br>
+WASD / Arrow Keys – Walk
+</div>
+
+<div id="status">Loading 3D engine...</div>
+
+<button id="start" type="button">START EXPLORING</button>
+
+<div id="controls">
+<span></span><button data-key="w">▲</button><span></span>
+<button data-key="a">◀</button>
+<button data-key="s">▼</button>
+<button data-key="d">▶</button>
+</div>
+
+<script>
+const statusBox = document.getElementById("status");
+const startButton = document.getElementById("start");
+
+let active = false;
+let scene, camera, renderer;
+let player, leftArm, rightArm, leftLeg, rightLeg;
+let walkTime = 0;
+let yaw = 0, pitch = 0;
+let keys = {};
+let ready = false;
+
+function message(text) {
+ statusBox.textContent = text;
+}
+
+// Register button BEFORE loading Three.js
+startButton.addEventListener("click", function() {
+ active = true;
+ startButton.style.display = "none";
+ message("Starting Vijayawada Virtual World...");
+ if (ready) startGame();
+});
+
+// Load Three.js independently
+const library = document.createElement("script");
+library.src = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js";
+
+library.onload = function() {
+ try {
+  createWorld();
+  ready = true;
+  message("3D World ready! Press W to walk.");
+  if(active) startGame();
+ } catch(error) {
+  message("3D error: " + error.message);
+  console.error(error);
+ }
+};
+
+library.onerror = function() {
+ message("Three.js CDN failed. Check internet and reload.");
+};
+
+document.head.appendChild(library);
+
+function createWorld() {
+ scene = new THREE.Scene();
+ scene.background = new THREE.Color(0x91b8d2);
+ scene.fog = new THREE.Fog(0x91b8d2,45,160);
+
+ camera = new THREE.PerspectiveCamera(
+  75,innerWidth/innerHeight,0.1,300
+ );
+ 
+camera.position.set(0,4,26);
+
+
+// ====================================
+// VIJAYAWADA RAILWAY STATION
+// ====================================
+
+const stationGroup = new THREE.Group();
+
+const stationWall = new THREE.MeshStandardMaterial({
+ color: 0xe5d0a9
+});
+
+const platformMat = new THREE.MeshStandardMaterial({
+ color: 0x999999
+});
+
+const trainRed = new THREE.MeshStandardMaterial({
+ color: 0x9e3030
+});
+
+const trainCream = new THREE.MeshStandardMaterial({
+ color: 0xe9d6b2
+});
+
+const windowMat = new THREE.MeshStandardMaterial({
+ color: 0x263f55,
+ metalness: 0.4,
+ roughness: 0.25
+});
+
+// Station building
+const stationBuilding = new THREE.Mesh(
+ new THREE.BoxGeometry(15, 9, 55),
+ stationWall
+);
+stationBuilding.position.set(-30,4.5,-48);
+stationGroup.add(stationBuilding);
+
+// Building roof
+const stationRoof = new THREE.Mesh(
+ new THREE.BoxGeometry(16,0.7,56),
+ new THREE.MeshStandardMaterial({color:0x8b4328})
+);
+stationRoof.position.set(-30,9.2,-48);
+stationGroup.add(stationRoof);
+
+// Platform
+const platform = new THREE.Mesh(
+ new THREE.BoxGeometry(9,0.6,65),
+ platformMat
+);
+platform.position.set(-17,0.3,-48);
+stationGroup.add(platform);
+
+// Platform yellow safety line
+const safetyLine = new THREE.Mesh(
+ new THREE.BoxGeometry(0.18,0.08,64),
+ new THREE.MeshBasicMaterial({color:0xffd52a})
+);
+safetyLine.position.set(-13,0.65,-48);
+stationGroup.add(safetyLine);
+
+// OLD STATIC TRAIN REMOVED
+
+// Platform pillars and lights
+for(let z=-75;z<-15;z+=12){
+
+ const pillar = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.18,0.18,5,8),
+  new THREE.MeshStandardMaterial({color:0xdddddd})
+ );
+
+ pillar.position.set(-17,2.8,z);
+ stationGroup.add(pillar);
+
+ const lamp = new THREE.PointLight(0xffdca0,1.5,9);
+ lamp.position.set(-17,5.5,z);
+ stationGroup.add(lamp);
+}
+
+// Station sign
+const signCanvas=document.createElement('canvas');
+signCanvas.width=1024;
+signCanvas.height=256;
+
+const signCtx=signCanvas.getContext('2d');
+signCtx.fillStyle='#176238';
+signCtx.fillRect(0,0,1024,256);
+
+signCtx.fillStyle='white';
+signCtx.textAlign='center';
+signCtx.font='bold 85px Arial';
+signCtx.fillText('VIJAYAWADA',512,105);
+signCtx.font='bold 52px Arial';
+signCtx.fillText('విజయవాడ రైల్వే స్టేషన్',512,195);
+
+const stationSign=new THREE.Mesh(
+ new THREE.PlaneGeometry(12,3),
+ new THREE.MeshBasicMaterial({
+  map:new THREE.CanvasTexture(signCanvas)
+ })
+);
+
+stationSign.position.set(-30,7,-19.5);
+stationGroup.add(stationSign);
+
+
+// Position station beside the accessible main road
+stationGroup.position.set(14, 0, 0);
+scene.add(stationGroup);
+
+
+
+
+
+// ========================================
+// RAILWAY STATION REALISTIC DETAILS
+// ========================================
+
+// Entrance glass doors
+const entranceGlass = new THREE.Mesh(
+ new THREE.BoxGeometry(0.12,3.2,5.5),
+ new THREE.MeshStandardMaterial({
+  color:0x397c91,
+  metalness:0.5,
+  roughness:0.2,
+  transparent:true,
+  opacity:0.8
+ })
+);
+entranceGlass.position.set(-22.35,2,-48);
+stationGroup.add(entranceGlass);
+
+// Entrance frame
+const frameMat = new THREE.MeshStandardMaterial({color:0xdddddd});
+
+for(let z of [-51,-48,-45]){
+ const frame = new THREE.Mesh(
+  new THREE.BoxGeometry(0.2,3.5,0.18),
+  frameMat
+ );
+ frame.position.set(-22.2,2,z);
+ stationGroup.add(frame);
+}
+
+// Entrance canopy
+const canopy = new THREE.Mesh(
+ new THREE.BoxGeometry(3,0.3,9),
+ new THREE.MeshStandardMaterial({color:0x245b45})
+);
+canopy.position.set(-20.8,4.1,-48);
+stationGroup.add(canopy);
+
+// Ticket counter
+const counter = new THREE.Mesh(
+ new THREE.BoxGeometry(0.8,1.4,7),
+ new THREE.MeshStandardMaterial({color:0xb58a5a})
+);
+counter.position.set(-24,1.1,-35);
+stationGroup.add(counter);
+
+// Ticket counter glass
+const counterGlass = new THREE.Mesh(
+ new THREE.BoxGeometry(0.12,1.1,7),
+ new THREE.MeshStandardMaterial({
+  color:0x75b6c7,
+  transparent:true,
+  opacity:0.5
+ })
+);
+counterGlass.position.set(-23.5,2.2,-35);
+stationGroup.add(counterGlass);
+
+// Railway station clock
+const clock = new THREE.Mesh(
+ new THREE.CylinderGeometry(1,1,0.2,32),
+ new THREE.MeshStandardMaterial({color:0xffffff})
+);
+clock.rotation.z=Math.PI/2;
+clock.position.set(-22.2,6.5,-48);
+stationGroup.add(clock);
+
+// Clock outer rim
+const clockRim = new THREE.Mesh(
+ new THREE.TorusGeometry(1,0.1,12,32),
+ new THREE.MeshStandardMaterial({color:0x222222})
+);
+clockRim.rotation.y=Math.PI/2;
+clockRim.position.set(-22.05,6.5,-48);
+stationGroup.add(clockRim);
+
+// Platform benches
+for(let z=-70;z<=-22;z+=12){
+
+ const bench = new THREE.Mesh(
+  new THREE.BoxGeometry(2.5,0.18,0.8),
+  new THREE.MeshStandardMaterial({color:0x315b79})
+ );
+ bench.position.set(-16,1,z);
+ stationGroup.add(bench);
+
+ const legs = new THREE.Mesh(
+  new THREE.BoxGeometry(2.2,0.8,0.15),
+  frameMat
+ );
+ legs.position.set(-16,0.55,z);
+ stationGroup.add(legs);
+}
+
+// Railway tracks beside train
+const trackMat = new THREE.MeshStandardMaterial({
+ color:0x555555,
+ metalness:0.8,
+ roughness:0.3
+});
+
+for(let x of [-27,-24.5]){
+ const rail = new THREE.Mesh(
+  new THREE.BoxGeometry(0.16,0.18,70),
+  trackMat
+ );
+ rail.position.set(x,0.15,-48);
+ stationGroup.add(rail);
+}
+
+// Railway sleepers
+for(let z=-82;z<=-14;z+=2){
+ const sleeper = new THREE.Mesh(
+  new THREE.BoxGeometry(4,0.16,0.35),
+  new THREE.MeshStandardMaterial({color:0x594331})
+ );
+ sleeper.position.set(-25.7,0.05,z);
+ stationGroup.add(sleeper);
+}
+
+// Decorative station lights
+for(let z=-72;z<=-24;z+=12){
+ const light = new THREE.Mesh(
+  new THREE.SphereGeometry(0.25,12,12),
+  new THREE.MeshBasicMaterial({color:0xffe9a5})
+ );
+ light.position.set(-17,5.5,z);
+ stationGroup.add(light);
+}
+
+
+
+
+// ========================================
+// STATION PASSENGERS AND RAILWAY STAFF
+// ========================================
+
+const passengerMaterials = [
+ new THREE.MeshStandardMaterial({color:0x2255aa}),
+ new THREE.MeshStandardMaterial({color:0xc47b36}),
+ new THREE.MeshStandardMaterial({color:0x43845b}),
+ new THREE.MeshStandardMaterial({color:0xeeeeee}),
+ new THREE.MeshStandardMaterial({color:0x8c426c})
+];
+
+const stationPeople = [];
+
+function createStationPerson(x,z,clothColor,staff=false){
+
+ const person = new THREE.Group();
+
+ const body = new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.38,0.9,4,8),
+  clothColor
+ );
+ body.position.y=1.15;
+ person.add(body);
+
+ const head = new THREE.Mesh(
+  new THREE.SphereGeometry(0.3,16,16),
+  new THREE.MeshStandardMaterial({color:0xc68d68})
+ );
+ head.position.y=2;
+ person.add(head);
+
+ const hair = new THREE.Mesh(
+  new THREE.SphereGeometry(0.3,12,8),
+  new THREE.MeshStandardMaterial({color:0x211710})
+ );
+ hair.scale.set(1,0.5,1);
+ hair.position.y=2.2;
+ person.add(hair);
+
+ for(let side of [-1,1]){
+  const leg = new THREE.Mesh(
+   new THREE.BoxGeometry(0.22,0.75,0.25),
+   new THREE.MeshStandardMaterial({color:staff?0x222b38:0x303030})
+  );
+  leg.position.set(side*0.2,0.42,0);
+  person.add(leg);
+ }
+
+ person.position.set(x,0,z);
+ stationGroup.add(person);
+ stationPeople.push(person);
+
+ return person;
+}
+
+// Waiting passengers on platform
+for(let i=0;i<12;i++){
+
+ const x=-17+(i%3)*1.1;
+ const z=-72+Math.floor(i/3)*13;
+
+ createStationPerson(
+  x,z,
+  passengerMaterials[i%passengerMaterials.length]
+ );
+}
+
+// Railway staff
+for(let i=0;i<3;i++){
+ createStationPerson(
+  -19,
+  -30-i*14,
+  new THREE.MeshStandardMaterial({color:0x173d2c}),
+  true
+ );
+}
+
+// Passenger luggage
+for(let i=0;i<7;i++){
+
+ const bag = new THREE.Mesh(
+  new THREE.BoxGeometry(0.7,0.8,0.6),
+  new THREE.MeshStandardMaterial({
+   color:[0x8b3d24,0x253c59,0x444444][i%3]
+  })
+ );
+
+ bag.position.set(-16.5,0.7,-68+i*8);
+ stationGroup.add(bag);
+}
+
+
+// MOVING TRAIN ANIMATION
+// ========================================
+
+const movingTrain = new THREE.Group();
+
+for(let i=0;i<4;i++){
+
+ const coach = new THREE.Mesh(
+  new THREE.BoxGeometry(5,3.5,11),
+  trainCream
+ );
+
+ coach.position.set(-23,2.4,-25-i*12);
+ movingTrain.add(coach);
+
+ const redStripe = new THREE.Mesh(
+  new THREE.BoxGeometry(5.05,0.65,11),
+  trainRed
+ );
+
+ redStripe.position.set(-23,0.75,-25-i*12);
+ movingTrain.add(redStripe);
+}
+
+movingTrain.position.x=0;
+stationGroup.add(movingTrain);
+
+// ========================================
+// TRAIN WHEELS, WINDOWS AND HEADLIGHTS
+// ========================================
+
+const wheelMat = new THREE.MeshStandardMaterial({
+ color:0x252525, metalness:0.8, roughness:0.35
+});
+
+const trainDetailMat = new THREE.MeshStandardMaterial({
+ color:0x263e54, metalness:0.3, roughness:0.3
+});
+
+for(let coachIndex=0;coachIndex<4;coachIndex++){
+
+ const z=-25-coachIndex*12;
+
+ // Wheels on both sides of each coach
+ for(let side of [-1,1]){
+  for(let offset of [-3.5,3.5]){
+
+   const wheel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.48,0.48,0.28,20),
+    wheelMat
+   );
+
+   wheel.rotation.z=Math.PI/2;
+   wheel.position.set(-23+side*2.35,0.65,z+offset);
+   wheel.userData.isTrainWheel = true;
+   movingTrain.add(wheel);
+  }
+ }
+
+ // Coach side windows
+ for(let side of [-1,1]){
+  for(let j=0;j<4;j++){
+
+   const windowMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.09,0.85,1.45),
+    trainDetailMat
+   );
+
+   windowMesh.position.set(
+    -23+side*2.53,
+    2.8,
+    z-4+j*2.5
+   );
+
+   movingTrain.add(windowMesh);
+  }
+ }
+}
+
+// Front headlight
+const headlight = new THREE.Mesh(
+ new THREE.SphereGeometry(0.32,16,16),
+ new THREE.MeshBasicMaterial({color:0xffffbb})
+);
+
+headlight.position.set(-23,2.1,-19.3);
+movingTrain.add(headlight);
+
+// Headlight glow
+const headlightGlow = new THREE.PointLight(0xffe6a0,2,18);
+headlightGlow.position.set(-23,2.1,-19.3);
+movingTrain.add(headlightGlow);
+
+
+
+
+// ========================================
+
+
+// Train animation is deliberately slow.
+const trainAnimationStart = performance.now();
+
+
+
+
+// ========================================
+// VIJAYAWADA RAILWAY ANNOUNCEMENT SYSTEM
+// ========================================
+
+const announcementPanel = document.createElement("div");
+
+announcementPanel.innerHTML = `
+ <div style="
+ position:fixed;
+ top:15px;
+ left:50%;
+ transform:translateX(-50%);
+ background:#102d24;
+ color:white;
+ padding:12px 18px;
+ border:2px solid #e9c46a;
+ border-radius:10px;
+ z-index:1000;
+ text-align:center;
+ font-family:Arial;
+ width:280px;">
+ <b>🚉 VIJAYAWADA JUNCTION</b>
+ <div style="font-size:12px;margin-top:5px">
+ Railway Public Announcement
+ </div>
+ <button id="railAnnouncement" style="
+ margin-top:10px;padding:9px 15px;
+ background:#e9c46a;border:0;
+ border-radius:6px;font-weight:bold;">
+ 🔊 Hear Announcement
+ </button>
+ </div>
+`;
+
+document.body.appendChild(announcementPanel);
+
+document.getElementById("railAnnouncement").onclick = () => {
+
+ if (!("speechSynthesis" in window)) {
+  alert("Speech is not supported in this browser.");
+  return;
+ }
+
+ window.speechSynthesis.cancel();
+
+ const message = new SpeechSynthesisUtterance(
+  "Attention please. Welcome to Vijayawada Junction. " +
+  "ప్రయాణికులకు నమస్కారం. విజయవాడ రైల్వే స్టేషన్ కు స్వాగతం."
+ );
+
+ message.lang = "en-IN";
+ message.rate = 0.85;
+ message.pitch = 1;
+
+ window.speechSynthesis.speak(message);
+};
+
+
+// ===== VIJAYAWADA_CONNECTED_CITY_V1 =====
+
+function cityBox(x,y,z,w,h,d,color) {
+ const mesh = new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),
+  new THREE.MeshStandardMaterial({color})
+ );
+ mesh.position.set(x,y,z);
+ scene.add(mesh);
+ return mesh;
+}
+
+function cityCylinder(x,y,z,r1,r2,h,color) {
+ const mesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(r1,r2,h,12),
+  new THREE.MeshStandardMaterial({color})
+ );
+ mesh.position.set(x,y,z);
+ scene.add(mesh);
+ return mesh;
+}
+
+function cityLabel(text,x,y,z) {
+ const c=document.createElement("canvas");
+ c.width=1024;
+ c.height=220;
+ const ctx=c.getContext("2d");
+ ctx.fillStyle="#125337";
+ ctx.fillRect(0,0,1024,220);
+ ctx.fillStyle="white";
+ ctx.textAlign="center";
+ ctx.font="bold 75px Arial";
+ ctx.fillText(text,512,140);
+
+ const m=new THREE.Mesh(
+  new THREE.PlaneGeometry(10,2.2),
+  new THREE.MeshBasicMaterial({
+   map:new THREE.CanvasTexture(c),
+   side:THREE.DoubleSide
+  })
+ );
+ m.position.set(x,y,z);
+ scene.add(m);
+}
+
+// 1. KANAKA DURGA TEMPLE
+const templeZ=-100;
+
+cityBox(-11,1.5,templeZ,9,3,9,0xe8b95d);
+cityBox(-11,5,templeZ,6,5,6,0xd48b35);
+cityCylinder(-11,10,templeZ,0.3,2.8,5,0xb75b24);
+
+for(let i=0;i<4;i++){
+ cityCylinder(-11,12+i*1.5,templeZ,2.8-i*.55,2.3-i*.5,1.4,0xe7a743);
+}
+cityCylinder(-11,18,templeZ,0.18,0.3,3,0xffd44a);
+cityLabel("KANAKA DURGA TEMPLE",0,7,templeZ-7);
+
+// Temple steps
+for(let i=0;i<6;i++){
+ cityBox(-11,0.2+i*.15,templeZ+8+i*1.3,9+i*1.5,.4,1.4,0xd6b58a);
+}
+
+// 2. PNBS BUS STAND
+const busZ=30;
+cityBox(0,4,busZ-8,20,8,12,0xe5d2a8);
+cityLabel("PNBS BUS STAND",0,8,busZ-15);
+
+for(let i=0;i<3;i++){
+ const z=busZ+i*5;
+ cityBox(-5,1.8,z,5,3.2,9,0xe6d7ae);
+ cityBox(-5,3.8,z,5,.5,9,0xc02d27);
+ cityBox(-2.3,2,z,0.1,1.2,7,0x263f55);
+
+ for(let x of [-6.5,-3.5]){
+  for(let dz of [-3,3]){
+   const wheel=new THREE.Mesh(
+    new THREE.CylinderGeometry(.45,.45,.25,16),
+    new THREE.MeshStandardMaterial({color:0x181818})
+   );
+   wheel.rotation.z=Math.PI/2;
+   wheel.position.set(x,.55,z+dz);
+   scene.add(wheel);
+  }
+ }
+}
+
+// 3. KRISHNA RIVER AND BARRAGE
+const riverZ=-130;
+const water=new THREE.Mesh(
+ new THREE.PlaneGeometry(65,35),
+ new THREE.MeshStandardMaterial({
+  color:0x258db4,
+  roughness:.25,
+  metalness:.2
+ })
+);
+water.rotation.x=-Math.PI/2;
+water.position.set(0,.08,riverZ);
+scene.add(water);
+
+for(let i=0;i<9;i++){
+ cityBox(-25+i*6,2,riverZ-13,5,4,1.2,0xb9b9b9);
+}
+cityLabel("KRISHNA RIVER",0,5,riverZ-18);
+
+// Barrage pillars
+for(let i=0;i<9;i++){
+ cityBox(-24+i*6,2,riverZ+8,1,4,2,0xd7d1c3);
+}
+
+// 4. PVP SQUARE MALL
+const mallZ=-40;
+cityBox(0,6,mallZ,18,12,12,0xddd5c8);
+cityBox(0,12,mallZ,19,.8,13,0x373f4c);
+
+for(let floor=0;floor<3;floor++){
+ for(let i=0;i<5;i++){
+  cityBox(-7+i*3.5,3+floor*3,mallZ-6.15,2.5,1.8,.15,0x345d79);
+ }
+}
+cityLabel("PVP SQUARE",0,14,mallZ-7);
+
+// 5. VIJAYAWADA SHOPPING STREETS
+const streetZ=-5;
+
+for(let i=0;i<4;i++){
+ const x=-13+i*8;
+ cityBox(x,3,streetZ-12,6,6,7,0xe6bb82);
+ cityBox(x,6.2,streetZ-12,6,.5,7,0x914a31);
+ cityBox(x,3,streetZ-8.35,4,1.8,.1,0x36536a);
+}
+cityLabel("VIJAYAWADA CITY STREETS",0,8,streetZ-20);
+
+// 6. AUTO STAND
+const autoZ=55;
+
+for(let i=0;i<3;i++){
+ const x=-5+i*5;
+ cityBox(x,1.5,autoZ,3.5,2.3,4,0x159c65);
+ cityBox(x,2.7,autoZ,2.5,1.1,2.5,0xe6d9a5);
+ for(let dx of [-1.1,1.1]){
+  const wheel=new THREE.Mesh(
+   new THREE.CylinderGeometry(.45,.45,.2,12),
+   new THREE.MeshStandardMaterial({color:0x171717})
+  );
+  wheel.rotation.z=Math.PI/2;
+  wheel.position.set(x+dx,.45,autoZ+1);
+  scene.add(wheel);
+ }
+}
+cityLabel("AUTO STAND",0,6,autoZ-5);
+
+// 7. SANKRANTI FESTIVAL STREET
+const festivalZ=-80;
+
+cityLabel("SANKRANTI UTSAV",0,8,festivalZ-12);
+
+// Rangoli patterns
+for(let i=0;i<5;i++){
+ const rangoli=new THREE.Mesh(
+  new THREE.CircleGeometry(1.5,32),
+  new THREE.MeshBasicMaterial({
+   color:[0xff4444,0xffd52a,0x36b56c,0x5d70ee,0xff8bc4][i]
+  })
+ );
+ rangoli.rotation.x=-Math.PI/2;
+ rangoli.position.set(-8+i*4,.12,festivalZ);
+ scene.add(rangoli);
+}
+
+// Sugarcane decorations
+for(let x of [-12,12]){
+ for(let i=0;i<3;i++){
+  cityCylinder(x+i*.35,2,festivalZ-4,.12,.12,4,0x478b36);
+ }
+}
+
+// Bhogi bonfire
+for(let i=0;i<5;i++){
+ const log=cityBox(
+  0,.3+i*.12,festivalZ-7,
+  2.5,.2,.25,0x704329
+ );
+ log.rotation.y=i*.65;
+}
+const fire=new THREE.PointLight(0xff7711,3,12);
+fire.position.set(0,2,festivalZ-7);
+scene.add(fire);
+
+// 8. EXTRA CITY LIGHTS
+for(let z=-125;z<55;z+=15){
+ const pole=cityCylinder(9,3,z,.12,.12,6,0x555555);
+ const lamp=new THREE.PointLight(0xffdca0,.7,10);
+ lamp.position.set(9,6,z);
+ scene.add(lamp);
+}
+
+console.log("Vijayawada city landmarks created.");
+
+
+// VIJAYAWADA_REALISTIC_CITY_V2
+// Roads, footpaths and commercial buildings
+
+const v2RoadMat = new THREE.MeshStandardMaterial({
+ color:0x30343a, roughness:0.95
+});
+const v2FootMat = new THREE.MeshStandardMaterial({
+ color:0xb7aa98
+});
+const v2LineMat = new THREE.MeshBasicMaterial({
+ color:0xf5f0df
+});
+
+function v2Road(x,z,width,length){
+ const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(width,length),v2RoadMat
+ );
+ road.rotation.x=-Math.PI/2;
+ road.position.set(x,0.035,z);
+ scene.add(road);
+
+ const sidewalkWidth=1.5;
+ for(const side of [-1,1]){
+  const path = new THREE.Mesh(
+   new THREE.BoxGeometry(sidewalkWidth,0.18,length),
+   v2FootMat
+  );
+  path.position.set(
+   x+side*(width/2+sidewalkWidth/2),0.09,z
+  );
+  scene.add(path);
+ }
+
+ for(let dz=-length/2+3;dz<length/2-2;dz+=9){
+  const line = new THREE.Mesh(
+   new THREE.BoxGeometry(0.16,0.025,3.5),
+   v2LineMat
+  );
+  line.position.set(x,0.065,z+dz);
+  scene.add(line);
+ }
+}
+
+// Main city road along the eastern city side
+v2Road(20,-40,7,190);
+
+// Commercial buildings
+const v2BuildingColors=[
+ 0xd9b99b,0xe0d2b8,0xc6c9c5,
+ 0xe6c8a1,0xb8c5c9,0xd6b8a8
+];
+
+const v2WindowMat = new THREE.MeshStandardMaterial({
+ color:0x31576d, metalness:0.2, roughness:0.3
+});
+
+for(let side of [-1,1]){
+ for(let i=0;i<9;i++){
+  const z=-125+i*21;
+  const x=side*25;
+  const floors=2+(i%3);
+  const height=floors*3.2;
+  const color=v2BuildingColors[
+   (i+(side===1?2:0))%v2BuildingColors.length
+  ];
+
+  cityBox(x,height/2,z,8,height,10,color);
+
+  // Shopfront
+  cityBox(x,1.5,z-5.08,5,2.5,0.16,0x34576a);
+
+  // Upper-floor windows
+  for(let floor=1;floor<floors;floor++){
+   for(let w=0;w<3;w++){
+    cityBox(
+     x-2.7+w*2.7,
+     floor*3.2+1.7,
+     z-5.1,
+     1.5,1.5,0.12,
+     0x31576d
+    );
+   }
+  }
+
+  // Roof border
+  cityBox(x,height+0.2,z,8.5,0.35,10.5,0x68645d);
+
+  // Shop sign
+  cityBox(x,3.1,z-5.22,6,0.7,0.12,0x176447);
+ }
+}
+
+// Street lights beside the main road
+for(let z=-130;z<=55;z+=20){
+ for(let side of [-1,1]){
+  const x=20+side*5.5;
+
+  cityCylinder(x,3,z,0.10,0.10,6,0x4c5055);
+  cityBox(x-side*0.7,5.9,z,1.5,0.15,0.4,0xffe5a0);
+
+  const bulb=new THREE.PointLight(0xffdca0,0.45,9);
+  bulb.position.set(x-side*0.7,5.7,z);
+  scene.add(bulb);
+ }
+}
+
+console.log("Vijayawada Realistic City V2 installed!");
+
+
+
+// ===== KANAKA_DURGA_INTERIOR_V2 =====
+(() => {
+ const ix = -11, iz = -115;
+
+ const mat = (color, metalness=0, roughness=0.65) =>
+   new THREE.MeshStandardMaterial({color, metalness, roughness});
+
+ const gold = mat(0xffc83d, 0.7, 0.25);
+ const red = mat(0x9e101c, 0.15, 0.4);
+ const skin = mat(0xd99a55, 0.1, 0.5);
+ const dark = mat(0x42151b);
+ const flower = mat(0xffd6df);
+
+ function sphere(x,y,z,sx,sy,sz,material) {
+   const m = new THREE.Mesh(
+     new THREE.SphereGeometry(1,24,20), material
+   );
+   m.position.set(x,y,z);
+   m.scale.set(sx,sy,sz);
+   scene.add(m);
+   return m;
+ }
+
+ function cylinder(x,y,z,rt,rb,h,material) {
+   const m = new THREE.Mesh(
+     new THREE.CylinderGeometry(rt,rb,h,24),material
+   );
+   m.position.set(x,y,z);
+   scene.add(m);
+   return m;
+ }
+
+ // Decorative sanctum backdrop
+ cityBox(ix,4,iz-13,9,7,0.7,0x541b20);
+
+ // Lotus pedestal
+ cylinder(ix,1.25,iz-10,2.1,2.4,0.5,gold);
+ cylinder(ix,1.65,iz-10,1.65,1.8,0.35,mat(0xb51d2b));
+ cylinder(ix,1.9,iz-10,1.35,1.5,0.2,gold);
+
+ // Saree and body
+ cylinder(ix,3.0,iz-10,1.05,1.35,2.1,red);
+ sphere(ix,4.25,iz-10,0.72,0.8,0.65,red);
+
+ // Face and hair
+ sphere(ix,4.75,iz-10,0.48,0.57,0.4,skin);
+ sphere(ix,4.9,iz-10.22,0.49,0.52,0.23,dark);
+
+ // Crown
+ cylinder(ix,5.35,iz-10,0.38,0.55,0.25,gold);
+ const crown = new THREE.Mesh(
+   new THREE.ConeGeometry(0.52,1.25,12),gold
+ );
+ crown.position.set(ix,6.05,iz-10);
+ scene.add(crown);
+
+ // Crown jewel
+ sphere(ix,6.45,iz-10,0.13,0.16,0.12,mat(0xff3333,0.3));
+
+ // Eyes and forehead decoration
+ sphere(ix-0.17,4.83,iz-9.62,0.055,0.045,0.035,dark);
+ sphere(ix+0.17,4.83,iz-9.62,0.055,0.045,0.035,dark);
+ sphere(ix,4.98,iz-9.59,0.075,0.11,0.04,mat(0xc91d2d));
+
+ // Four symbolic arms
+ for (const side of [-1,1]) {
+   for (const level of [0,1]) {
+     const arm = new THREE.Mesh(
+       new THREE.CapsuleGeometry(0.13,0.9,5,12),
+       skin
+     );
+     arm.position.set(
+       ix + side*(level===0?0.78:1.05),
+       level===0?3.9:4.35,
+       iz-10
+     );
+     arm.rotation.z = side*(level===0?-0.65:0.85);
+     scene.add(arm);
+
+     sphere(
+       ix + side*(level===0?1.15:1.42),
+       level===0?3.55:4.85,
+       iz-10,
+       0.17,0.17,0.17,gold
+     );
+   }
+ }
+
+ // Necklace layers
+ for (let y of [3.85,4.05,4.25]) {
+   const necklace = new THREE.Mesh(
+     new THREE.TorusGeometry(0.53-(y-3.85)*0.5,0.055,8,40),
+     gold
+   );
+   necklace.position.set(ix,y,iz-9.68);
+   scene.add(necklace);
+ }
+
+ // Golden halo behind the goddess
+ const halo = new THREE.Mesh(
+   new THREE.TorusGeometry(2.0,0.13,12,80),gold
+ );
+ halo.position.set(ix,4.5,iz-10.65);
+ scene.add(halo);
+
+ const haloInner = new THREE.Mesh(
+   new THREE.TorusGeometry(1.65,0.045,8,64),
+   mat(0xffe6a0,0.5)
+ );
+ haloInner.position.set(ix,4.5,iz-10.62);
+ scene.add(haloInner);
+
+ // Halo rays
+ for(let i=0;i<16;i++){
+   const a=i*Math.PI/8;
+   const ray = new THREE.Mesh(
+     new THREE.BoxGeometry(0.07,0.45,0.07),gold
+   );
+   ray.position.set(
+     ix+Math.sin(a)*2.35,
+     4.5+Math.cos(a)*2.35,
+     iz-10.62
+   );
+   ray.rotation.z=-a;
+   scene.add(ray);
+ }
+
+ // Flower decorations
+ for(let i=0;i<12;i++){
+   const a=i*Math.PI/6;
+   sphere(
+     ix+Math.cos(a)*1.65,
+     2.1,
+     iz-10+Math.sin(a)*0.7,
+     0.17,0.12,0.17,
+     i%2===0?flower:mat(0xffc928)
+   );
+ }
+
+ // Traditional brass lamps
+ for(const side of [-1,1]){
+   const x=ix+side*3.4;
+   cylinder(x,0.9,iz-8,0.18,0.25,1.5,gold);
+   cylinder(x,1.7,iz-8,0.55,0.2,0.18,gold);
+   const flame = new THREE.PointLight(0xff9b27,2.2,10);
+   flame.position.set(x,2,iz-8);
+   scene.add(flame);
+   sphere(x,1.95,iz-8,0.13,0.22,0.13,mat(0xff9b20));
+ }
+
+ // Sanctum lighting
+ const divineLight = new THREE.PointLight(0xffc15b,2.8,18);
+ divineLight.position.set(ix,5,iz-7);
+ scene.add(divineLight);
+
+ const frontLight = new THREE.PointLight(0xffe3a0,1.2,14);
+ frontLight.position.set(ix,5,iz-4);
+ scene.add(frontLight);
+
+ console.log("KANAKA DURGA TEMPLE V2 installed!");
+})();
+// ===== END KANAKA_DURGA_INTERIOR_V2 =====
+
+
+// CREATE THIRD PERSON PLAYER
+player = new THREE.Group();
+
+const skin = new THREE.MeshStandardMaterial({color:0xc88b62});
+const shirt = new THREE.MeshStandardMaterial({color:0x176b8b});
+const pants = new THREE.MeshStandardMaterial({color:0x26344d});
+const shoes = new THREE.MeshStandardMaterial({color:0x29201b});
+
+// Body
+const torso = new THREE.Mesh(
+ new THREE.CapsuleGeometry(0.35,0.75,6,12), shirt
+);
+torso.position.y=1.45;
+player.add(torso);
+
+// Head
+const head = new THREE.Mesh(
+ new THREE.SphereGeometry(0.27,16,16), skin
+);
+head.position.y=2.35;
+player.add(head);
+
+// Hair
+const hair = new THREE.Mesh(
+ new THREE.SphereGeometry(0.275,16,12),
+ new THREE.MeshStandardMaterial({color:0x211711})
+);
+hair.scale.set(1,0.55,1);
+hair.position.y=2.52;
+player.add(hair);
+
+// Arms
+function makeLimb(material,x,y,length) {
+ const limb=new THREE.Group();
+ const mesh=new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.11,length,4,8),material
+ );
+ mesh.position.y=-length/2;
+ limb.add(mesh);
+ limb.position.set(x,y,0);
+ player.add(limb);
+ return limb;
+}
+
+leftArm=makeLimb(skin,-0.47,1.85,0.65);
+rightArm=makeLimb(skin,0.47,1.85,0.65);
+
+leftLeg=makeLimb(pants,-0.2,0.85,0.8);
+rightLeg=makeLimb(pants,0.2,0.85,0.8);
+
+// Shoes
+for(const x of [-0.2,0.2]) {
+ const shoe=new THREE.Mesh(
+  new THREE.BoxGeometry(0.25,0.15,0.4),shoes
+ );
+ shoe.position.set(x,0.12,-0.08);
+ player.add(shoe);
+}
+
+player.position.set(0,0,18);
+scene.add(player);
+
+
+ renderer = new THREE.WebGLRenderer({antialias:true});
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ renderer.shadowMap.enabled = true;
+ document.body.appendChild(renderer.domElement);
+
+ scene.add(new THREE.HemisphereLight(0xffffff,0x65513d,2));
+
+ const sun = new THREE.DirectionalLight(0xffdfae,3);
+ sun.position.set(-30,50,20);
+ sun.castShadow=true;
+ scene.add(sun);
+
+ const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(220,220),
+  new THREE.MeshStandardMaterial({color:0x89966f})
+ );
+ ground.rotation.x=-Math.PI/2;
+ scene.add(ground);
+
+ const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(13,220),
+  new THREE.MeshStandardMaterial({color:0x343434})
+ );
+ road.rotation.x=-Math.PI/2;
+ road.position.y=.03;
+ scene.add(road);
+
+ for(let z=-100;z<100;z+=8) {
+  const line=new THREE.Mesh(
+   new THREE.BoxGeometry(.15,.04,3),
+   new THREE.MeshBasicMaterial({color:0xffffff})
+  );
+  line.position.set(0,.06,z);
+  scene.add(line);
+ }
+
+ function building(x,z,color) {
+  const group=new THREE.Group();
+  const body=new THREE.Mesh(
+   new THREE.BoxGeometry(8,9,9),
+   new THREE.MeshStandardMaterial({color})
+  );
+  body.position.y=4.5;
+  group.add(body);
+
+  const roof=new THREE.Mesh(
+   new THREE.BoxGeometry(8.5,.5,9.5),
+   new THREE.MeshStandardMaterial({color:0x914d32})
+  );
+  roof.position.y=9.2;
+  group.add(roof);
+
+  group.position.set(x,0,z);
+  scene.add(group);
+ }
+
+ for(let z=-85;z<15;z+=15) {
+  building(-12,z,0xd9b990);
+  building(12,z,0xe1c49b);
+ }
+
+ // Vijayawada railway station inspired entrance
+ // Railway station road kept clear
+
+ function tree(x,z) {
+  const trunk=new THREE.Mesh(
+   new THREE.CylinderGeometry(.25,.4,3,8),
+   new THREE.MeshStandardMaterial({color:0x704326})
+  );
+  trunk.position.set(x,1.5,z);
+  scene.add(trunk);
+
+  const leaves=new THREE.Mesh(
+   new THREE.SphereGeometry(2.2,12,10),
+   new THREE.MeshStandardMaterial({color:0x356d3c})
+  );
+  leaves.position.set(x,4,z);
+  scene.add(leaves);
+ }
+
+ for(let z=-90;z<100;z+=12) {
+  tree(-19,z);
+  tree(19,z);
+ }
+
+ function animate() {
+// Moving railway train
+if (typeof movingTrain !== "undefined") {
+ const trainTime = performance.now();
+ movingTrain.position.z = -Math.sin(trainTime*0.00035)*18;
+
+ movingTrain.traverse((part) => {
+  if (part.userData.isTrainWheel) {
+   part.rotation.x += 0.045;
+  }
+ });
+}
+
+  requestAnimationFrame(animate);
+
+  if(active) {
+   let forward=0,side=0;
+   if(keys.w||keys.arrowup) forward++;
+   if(keys.s||keys.arrowdown) forward--;
+   if(keys.a||keys.arrowleft) side--;
+   if(keys.d||keys.arrowright) side++;
+
+   const moving = forward!==0 || side!==0;
+
+   if(moving) {
+    const direction=new THREE.Vector3(
+     -Math.sin(yaw)*forward+Math.cos(yaw)*side,
+     0,
+     -Math.cos(yaw)*forward-Math.sin(yaw)*side
+    ).normalize();
+
+    player.position.addScaledVector(direction,0.13);
+    player.rotation.y=yaw;
+    walkTime+=0.18;
+
+    leftArm.rotation.x=Math.sin(walkTime)*0.65;
+    rightArm.rotation.x=-Math.sin(walkTime)*0.65;
+    leftLeg.rotation.x=-Math.sin(walkTime)*0.65;
+    rightLeg.rotation.x=Math.sin(walkTime)*0.65;
+   } else {
+    leftArm.rotation.x=0;
+    rightArm.rotation.x=0;
+    leftLeg.rotation.x=0;
+    rightLeg.rotation.x=0;
+   }
+
+   player.position.x=Math.max(-30,Math.min(30,player.position.x));
+   player.position.z=Math.max(-145,Math.min(65,player.position.z));
+
+   // Camera follows the player from behind
+   const offset=new THREE.Vector3(
+    Math.sin(yaw)*7,
+    4.5,
+    Math.cos(yaw)*7
+   );
+
+   const desiredCameraPosition =
+     player.position.clone().add(offset);
+
+   // Smooth camera movement
+   camera.position.lerp(desiredCameraPosition,0.12);
+
+   camera.lookAt(
+    player.position.x,
+    player.position.y+1.5,
+    player.position.z
+   );
+  }
+
+  renderer.render(scene,camera);
+ }
+
+ animate();
+}
+
+function startGame() {
+ message("Welcome! Use W A S D to walk.");
+}
+
+document.addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+});
+document.addEventListener("keyup",e=>{
+ keys[e.key.toLowerCase()]=false;
+});
+
+document.querySelectorAll("[data-key]").forEach(btn=>{
+ const key=btn.dataset.key;
+ btn.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  keys[key]=true;
+ });
+ ["pointerup","pointercancel","pointerleave"].forEach(ev=>{
+  btn.addEventListener(ev,()=>keys[key]=false);
+ });
+});
+
+let dragging=false,lastX=0,lastY=0;
+
+document.addEventListener("mousedown",e=>{
+ if(!active)return;
+ dragging=true;lastX=e.clientX;lastY=e.clientY;
+});
+document.addEventListener("mouseup",()=>dragging=false);
+document.addEventListener("mousemove",e=>{
+ if(!active||!dragging)return;
+ yaw-=(e.clientX-lastX)*.003;
+ pitch-=(e.clientY-lastY)*.003;
+ pitch=Math.max(-1.2,Math.min(1.2,pitch));
+ lastX=e.clientX;lastY=e.clientY;
+});
+
+window.addEventListener("resize",()=>{
+ if(!camera||!renderer)return;
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+
+
+<button id="enter-temple" style="
+ position:fixed;
+ bottom:25px;
+ left:50%;
+ transform:translateX(-50%);
+ z-index:9999;
+ display:none;
+ padding:15px 30px;
+ background:#a56b16;
+ color:white;
+ border:2px solid #ffe0a0;
+ border-radius:12px;
+ font-size:18px;
+ font-weight:bold;
+ cursor:pointer;">
+ 🙏 ENTER TEMPLE
+</button>
+
+<div id="destination-panel">
+ <h3>📍 Explore Vijayawada</h3>
+ <p>మీకు నచ్చిన ప్రదేశాన్ని ఎంచుకోండి</p>
+
+ <select id="destination-select">
+  <option value="station">🚉 Railway Station</option>
+  <option value="temple">🙏 Kanaka Durga Temple</option>
+  <option value="bus">🚌 PNBS Bus Stand</option>
+  <option value="river">🪔 Krishna River Aarti</option>
+  <option value="pvp">🛍️ PVP Square</option>
+  <option value="streets">🏙️ Vijayawada Streets</option>
+  <option value="auto">🛺 Auto Stand</option>
+  <option value="sankranti">🌾 Sankranti Festival Street</option>
+ </select>
+
+ <button id="go-destination">EXPLORE THIS PLACE</button>
+
+ <div id="destination-message">
+  Choose your Vijayawada destination.
+ </div>
+</div>
+
+<script>
+(function(){
+
+ const destinations = {
+  station: {
+    name:"Vijayawada Railway Station",
+    x:0, z:-48
+  },
+  temple: {
+    name:"Kanaka Durga Temple",
+    x:-11, z:-82
+  },
+  bus: {
+    name:"PNBS Bus Stand",
+    x:0, z:18
+  },
+  river: {
+    name:"Krishna River Aarti",
+    x:0, z:-105
+  },
+  pvp: {
+    name:"PVP Square",
+    x:0, z:-31
+  },
+  streets: {
+    name:"Vijayawada Streets",
+    x:0, z:-17
+  },
+  auto: {
+    name:"Vijayawada Auto Stand",
+    x:0, z:48
+  },
+  sankranti: {
+    name:"Sankranti Festival Street",
+    x:0, z:-72
+  }
+};
+
+ const button = document.getElementById("go-destination");
+ const message = document.getElementById("destination-message");
+ const selector = document.getElementById("destination-select");
+
+ button.addEventListener("click",function(){
+
+  const selected = destinations[selector.value];
+
+  if(typeof player === "undefined" ||
+     typeof camera === "undefined" ||
+     typeof scene === "undefined") {
+    message.textContent =
+      "3D World is still loading. Please wait.";
+    return;
+  }
+
+  // Move character to selected destination
+  player.position.set(selected.x,0,selected.z);
+
+  // Reset walking direction
+  yaw = 0;
+  pitch = 0;
+
+  // Activate the virtual world
+  active = true;
+
+  // Update camera
+  camera.position.set(
+    selected.x,
+    4,
+    selected.z + 6
+  );
+
+  camera.lookAt(
+    selected.x,
+    1.5,
+    selected.z
+  );
+
+  message.textContent =
+    "Welcome to " + selected.name + "!";
+
+
+  const templeButton = document.getElementById("enter-temple");
+
+  if (selector.value === "temple") {
+    templeButton.style.display = "block";
+  } else {
+    templeButton.style.display = "none";
+  }
+
+  document.getElementById("start").style.display="none";
+
+ });
+
+
+ // ENTER KANAKA DURGA TEMPLE
+ document.getElementById("enter-temple").addEventListener("click", function() {
+
+   if (!player || !camera || !scene) return;
+
+   // Move player inside the temple entrance
+   player.position.set(-11, 0, -103);
+
+   // Face towards Ammavari sanctum
+   yaw = 0;
+   pitch = 0;
+
+   // Update camera
+   camera.position.set(-11, 4.5, -96);
+   camera.lookAt(-11, 1.5, -103);
+
+   // Hide entry button
+   this.style.display = "none";
+
+   // Show welcome message
+   document.getElementById("destination-message").textContent =
+     "🙏 Welcome inside Sri Kanaka Durga Ammavari Temple!";
+
+ });
+
+})();
+</script>
+
+</body>
+</html>
